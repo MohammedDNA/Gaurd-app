@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic QR Guard Patrol System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.10/minified/html5-qrcode.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f7;
+        }
+        .scanner-container {
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto;
+            border: 2px solid #3b82f6;
+            border-radius: 0.75rem;
+            overflow: hidden;
+        }
+        #reader {
+            width: 100%;
+            min-height: 300px;
+        }
+        /* Style for the QR Code containers to center them */
+        #qr-codes-container .qr-code-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="app" class="max-w-6xl mx-auto">
+        <header class="text-center mb-6">
+            <h1 class="text-3xl md:text-4xl font-extrabold text-blue-700">Patrol Check-in System</h1>
+            <p class="text-gray-600 mt-1">
+                Your Guard ID: <span id="guard-id-display" class="font-mono bg-gray-100 p-1 rounded text-xs">Loading...</span>
+            </p>
+        </header>
+
+        <!-- View Switcher -->
+        <div class="flex justify-center mb-8">
+            <button id="view-toggle-button"
+                    class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-2 px-4 rounded-lg shadow transition duration-150 ease-in-out">
+                Switch to Admin View
+            </button>
+        </div>
+        <hr class="mb-8 border-gray-200">
+
+
+        <!-- 1. GUARD VIEW (Scanner) -->
+        <div id="guard-view" class="grid grid-cols-1 gap-8">
+            <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-100 max-w-lg mx-auto w-full">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4 flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                    </svg>
+                    Guard Check-in Scanner
+                </h2>
+                <p class="text-center text-sm text-gray-500 mb-4">Point your camera at a patrol QR code.</p>
+                <div class="scanner-container">
+                    <div id="reader"></div>
+                </div>
+                <div id="scan-feedback" class="mt-4 p-3 rounded-lg text-center text-sm font-medium hidden"></div>
+            </div>
+        </div>
+
+
+        <!-- 2. ADMIN VIEW (Management & Log) -->
+        <div id="admin-view" class="hidden">
+            <h2 class="text-3xl font-bold text-indigo-700 mb-6 text-center">Administration Panel</h2>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- Location Management -->
+                <div class="bg-indigo-50 p-6 rounded-xl shadow-lg h-full">
+                    <h3 class="text-xl font-semibold text-indigo-700 mb-4 flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-11a1 1 0 10-2 0v3a1 1 0 00.293.707l3 3a1 1 0 001.414-1.414L11 9.586V7z" clip-rule="evenodd" />
+                        </svg>
+                        Location Management: Create New QR Codes
+                    </h3>
+                    <div class="flex flex-col gap-3 mb-6">
+                        <input type="text" id="new-location-input" placeholder="e.g., Basement Storage Room 3"
+                               class="flex-grow p-3 border border-indigo-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500" />
+                        <button id="add-location-button"
+                                class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-lg shadow-md transition duration-150 ease-in-out">
+                            Generate & Add Location
+                        </button>
+                    </div>
+                    <p id="location-feedback" class="text-sm text-indigo-600 hidden"></p>
+
+                    <h4 class="text-lg font-semibold text-indigo-700 mt-6 mb-3">Printable QR Codes (Dynamically Loaded)</h4>
+                    <div id="qr-codes-container" class="grid grid-cols-2 gap-4">
+                        <p id="loading-codes" class="col-span-2 text-center text-gray-500">Loading locations...</p>
+                        <!-- Dynamic QR Codes will be injected here -->
+                    </div>
+                </div>
+
+                <!-- Shared Patrol Log -->
+                <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-100 h-full">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-4 flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                        </svg>
+                        Shared Patrol Log (All Guards)
+                    </h3>
+                    <div class="overflow-y-auto max-h-[700px]">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50 sticky top-0">
+                                <tr>
+                                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Time</th>
+                                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Location</th>
+                                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Guard</th>
+                                </tr>
+                            </thead>
+                            <tbody id="checkin-history" class="bg-white divide-y divide-gray-200">
+                                <tr><td colspan="3" class="text-center py-4 text-gray-500">No check-ins yet.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Password Modal Structure (Hidden by Default) -->
+    <div id="password-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 hidden z-50 flex items-center justify-center transition-opacity duration-300">
+        <div class="bg-white p-8 rounded-xl shadow-2xl max-w-sm w-full transform transition-transform duration-300 scale-95">
+            <h3 class="text-xl font-bold text-red-600 mb-4">Admin Access Required</h3>
+            <p class="text-sm text-gray-600 mb-6">Enter the administrative password to manage locations and view the full log.</p>
+            
+            <input type="password" id="admin-password-input" placeholder="Enter password"
+                   class="w-full p-3 border border-red-300 rounded-lg mb-3 focus:ring-red-500 focus:border-red-500" />
+            
+            <p id="password-error" class="text-xs text-red-500 mb-4 hidden">Incorrect password. Access denied.</p>
+            
+            <div class="flex justify-end space-x-3">
+                <button id="cancel-password-button" class="px-4 py-2 text-sm text-gray-600 bg-gray-200 rounded-lg hover:bg-gray-300">
+                    Cancel
+                </button>
+                <button id="submit-password-button" class="px-4 py-2 text-sm text-white bg-red-600 rounded-lg hover:bg-red-700 font-semibold">
+                    Submit
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK Setup -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, onSnapshot, collection, query, addDoc, serverTimestamp, orderBy, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- GLOBAL SETUP & FIREBASE INIT ---
+
+        setLogLevel('Debug');
+        
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'guard-checkin-app';
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        
+        // The password required to enter Admin View (Client-side access control only)
+        const ADMIN_PASSWORD = '1qazxsw2=';
+
+        let userId = null;
+        let html5QrCodeScanner = null;
+        let currentView = 'guard'; // State variable for view mode
+        
+        // --- PUBLIC/SHARED COLLECTION PATHS ---
+        const CHECKINS_COLLECTION_PATH = `artifacts/${appId}/public/data/checkins`; 
+        const LOCATIONS_COLLECTION_PATH = `artifacts/${appId}/public/data/locations`;
+
+        // --- DOM Elements for View Switching and Modal ---
+        const guardViewEl = document.getElementById('guard-view');
+        const adminViewEl = document.getElementById('admin-view');
+        const toggleButton = document.getElementById('view-toggle-button');
+
+        const passwordModal = document.getElementById('password-modal');
+        const passwordInput = document.getElementById('admin-password-input');
+        const passwordError = document.getElementById('password-error');
+        const submitPasswordButton = document.getElementById('submit-password-button');
+        const cancelPasswordButton = document.getElementById('cancel-password-button');
+
+
+        /**
+         * Converts Firestore Timestamp to a readable, localized string.
+         * @param {Object} timestamp - The Firestore Timestamp object.
+         * @returns {string} Formatted date string.
+         */
+        const formatTimestamp = (timestamp) => {
+            if (!timestamp || !timestamp.toDate) return 'N/A';
+            const date = timestamp.toDate();
+            // Show only the time for conciseness in the log
+            return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        };
+        
+        /**
+         * Converts the long User ID to a shorter, readable version for display.
+         * @param {string} fullId - The full user ID string.
+         * @returns {string} The first 4 and last 4 characters of the ID.
+         */
+        const formatUserId = (fullId) => {
+             if (fullId && fullId.length > 8) {
+                return `${fullId.substring(0, 4)}...${fullId.substring(fullId.length - 4)}`;
+            }
+            return fullId || 'Unknown';
+        };
+
+        // --- VIEW SWITCHING LOGIC ---
+
+        const switchView = (mode) => {
+            currentView = mode;
+            if (mode === 'guard') {
+                guardViewEl.classList.remove('hidden');
+                adminViewEl.classList.add('hidden');
+                toggleButton.textContent = 'Switch to Admin View';
+                
+                // Start scanner and stop listeners
+                if (userId) startScanner(); 
+                stopLocationsListener();
+                stopCheckinListener();
+            } else { // admin mode
+                guardViewEl.classList.add('hidden');
+                adminViewEl.classList.remove('hidden');
+                toggleButton.textContent = 'Switch to Guard View';
+                
+                // Stop scanner and start listeners
+                stopScanner();
+                if (userId) {
+                    startLocationsListener();
+                    startCheckinListener();
+                }
+            }
+        };
+
+        const showPasswordModal = () => {
+            passwordInput.value = '';
+            passwordError.classList.add('hidden');
+            passwordModal.classList.remove('hidden');
+            passwordInput.focus();
+        };
+
+        const hidePasswordModal = () => {
+            passwordModal.classList.add('hidden');
+            passwordInput.value = '';
+            passwordError.classList.add('hidden');
+        };
+
+        const checkPassword = () => {
+            if (passwordInput.value === ADMIN_PASSWORD) {
+                hidePasswordModal();
+                switchView('admin');
+            } else {
+                passwordError.classList.remove('hidden');
+                passwordInput.focus();
+            }
+        };
+
+        // Event listeners for the modal
+        submitPasswordButton.addEventListener('click', checkPassword);
+        cancelPasswordButton.addEventListener('click', hidePasswordModal);
+        passwordInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                checkPassword();
+            }
+        });
+
+
+        toggleButton.addEventListener('click', () => {
+            if (currentView === 'guard') {
+                // Intercept switch to admin view and show password modal
+                showPasswordModal();
+            } else { 
+                // Allow direct switch back to guard view
+                switchView('guard');
+            }
+        });
+
+        // --- AUTHENTICATION AND INITIALIZATION ---
+
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                userId = user.uid;
+                document.getElementById('guard-id-display').textContent = formatUserId(userId);
+                
+                // Start the view in the initial 'guard' mode, which handles starting/stopping listeners
+                switchView('guard'); 
+                
+            } else {
+                try {
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                    } else {
+                        const anonymousUser = await signInAnonymously(auth);
+                        userId = anonymousUser.user.uid;
+                        document.getElementById('guard-id-display').textContent = formatUserId(userId);
+                        
+                        // Initialize in 'guard' mode
+                        switchView('guard');
+                    }
+                } catch (error) {
+                    console.error("Authentication Error:", error);
+                    document.getElementById('guard-id-display').textContent = 'AUTH ERROR';
+                }
+            }
+        });
+
+        // --- QR SCANNER LOGIC ---
+
+        const startScanner = () => {
+            if (html5QrCodeScanner) return; 
+
+            const html5QrCode = new window.Html5Qrcode("reader"); 
+            
+            const config = { 
+                fps: 10, 
+                qrbox: { width: 250, height: 250 }, 
+                disableFlip: false 
+            };
+
+            const onScanSuccess = (decodedText, decodedResult) => {
+                html5QrCode.stop().then(() => {
+                    handleCheckIn(decodedText);
+                }).catch(err => {
+                    console.error("Error stopping scanner:", err);
+                    handleCheckIn(decodedText);
+                });
+            };
+
+            const onScanFailure = (error) => { /* Ignore minor scan errors */ };
+
+            html5QrCode.start({ facingMode: "environment" }, config, onScanSuccess, onScanFailure)
+                .catch((err) => {
+                    console.error("Camera failed to start:", err);
+                    showFeedback('Camera Error: Could not start camera. Check permissions or device availability.', 'bg-red-100 text-red-800');
+                });
+
+            html5QrCodeScanner = html5QrCode;
+        };
+
+        const stopScanner = () => {
+            // Check if the scanner object exists AND is scanning before attempting to stop
+            if (html5QrCodeScanner && html5QrCodeScanner.isScanning && html5QrCodeScanner.isScanning()) {
+                 html5QrCodeScanner.stop().catch(err => console.warn("Error stopping scanner:", err));
+                 html5QrCodeScanner = null;
+            } else if (html5QrCodeScanner) {
+                // If scanner object exists but is not scanning (e.g., failed to start), reset the ref
+                html5QrCodeScanner = null;
+            }
+        };
+
+        const showFeedback = (message, className) => {
+            const feedbackEl = document.getElementById('scan-feedback');
+            feedbackEl.textContent = message;
+            feedbackEl.className = `mt-4 p-3 rounded-lg text-center text-sm font-medium ${className}`;
+            feedbackEl.classList.remove('hidden');
+
+            setTimeout(() => {
+                feedbackEl.classList.add('hidden');
+                // Restart scanner only if we are still in the guard view
+                if (currentView === 'guard' && userId) {
+                    startScanner();
+                }
+            }, 3000);
+        };
+        
+        // --- FIREBASE WRITE LOGIC: CHECK-IN ---
+        
+        const handleCheckIn = async (locationName) => {
+            if (!userId) {
+                showFeedback('Authentication pending. Please wait.', 'bg-yellow-100 text-yellow-800');
+                return;
+            }
+
+            const checkinData = {
+                locationName: locationName,
+                timestamp: serverTimestamp(),
+                userId: userId 
+            };
+
+            try {
+                const checkinsRef = collection(db, CHECKINS_COLLECTION_PATH);
+
+                await addDoc(checkinsRef, checkinData);
+                
+                const timeStr = new Date().toLocaleTimeString();
+                showFeedback(`SUCCESS: Checked into ${locationName} at ${timeStr}. Ready for next scan!`, 'bg-green-100 text-green-800');
+                
+            } catch (e) {
+                console.error("Error adding document: ", e);
+                showFeedback(`ERROR: Failed to log check-in for ${locationName}. See console.`, 'bg-red-100 text-red-800');
+            }
+        };
+
+        // --- FIREBASE READ LOGIC (REAL-TIME HISTORY) ---
+        let checkinUnsubscribe = null;
+
+        const startCheckinListener = () => {
+            if (!userId || checkinUnsubscribe) return; 
+
+            const checkinsRef = collection(db, CHECKINS_COLLECTION_PATH);
+            const q = query(checkinsRef, orderBy("timestamp", "desc"), limit(15));
+            
+            checkinUnsubscribe = onSnapshot(q, (snapshot) => {
+                const historyBody = document.getElementById('checkin-history');
+                let rowsHtml = '';
+
+                if (snapshot.empty) {
+                    rowsHtml = '<tr><td colspan="3" class="text-center py-4 text-gray-500">No check-ins yet.</td></tr>';
+                } else {
+                    snapshot.forEach((doc) => {
+                        const data = doc.data();
+                        const time = formatTimestamp(data.timestamp);
+                        const displayId = formatUserId(data.userId); 
+                        
+                        rowsHtml += `
+                            <tr class="hover:bg-gray-50 transition-colors">
+                                <td class="px-3 py-2 whitespace-nowrap text-sm text-gray-900">${time}</td>
+                                <td class="px-3 py-2 whitespace-nowrap text-sm font-medium text-blue-600">${data.locationName}</td>
+                                <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-500">${displayId}</td>
+                            </tr>
+                        `;
+                    });
+                }
+                historyBody.innerHTML = rowsHtml;
+            }, (error) => {
+                console.error("Error listening to check-ins:", error);
+                document.getElementById('checkin-history').innerHTML = '<tr><td colspan="3" class="text-center py-4 text-red-500">Error loading history.</td></tr>';
+            });
+        };
+
+        const stopCheckinListener = () => {
+            if (checkinUnsubscribe) {
+                checkinUnsubscribe();
+                checkinUnsubscribe = null;
+            }
+        };
+        
+        // --- LOCATION MANAGEMENT LOGIC ---
+
+        const locationInput = document.getElementById('new-location-input');
+        const addButton = document.getElementById('add-location-button');
+        const locationFeedback = document.getElementById('location-feedback');
+
+        const displayLocationFeedback = (message, isError = false) => {
+            locationFeedback.textContent = message;
+            locationFeedback.className = `text-sm font-medium p-2 rounded ${isError ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`;
+            locationFeedback.classList.remove('hidden');
+            setTimeout(() => { locationFeedback.classList.add('hidden'); }, 3000);
+        };
+        
+        /**
+         * Adds a new location to the public Firestore collection.
+         */
+        const addLocation = async () => {
+            const name = locationInput.value.trim();
+            if (!name) {
+                displayLocationFeedback('Location name cannot be empty.', true);
+                return;
+            }
+            
+            addButton.disabled = true;
+            addButton.textContent = 'Adding...';
+
+            try {
+                const locationsRef = collection(db, LOCATIONS_COLLECTION_PATH);
+                await addDoc(locationsRef, {
+                    name: name,
+                    createdAt: serverTimestamp()
+                });
+                
+                displayLocationFeedback(`Successfully added "${name}". QR code generated below!`);
+                locationInput.value = '';
+                
+            } catch (e) {
+                console.error("Error adding location: ", e);
+                displayLocationFeedback(`Error: Failed to add location.`, true);
+            } finally {
+                addButton.disabled = false;
+                addButton.textContent = 'Generate & Add Location';
+            }
+        };
+        
+        addButton.addEventListener('click', addLocation);
+
+        // --- LOCATION LISTENER ---
+        let locationsUnsubscribe = null;
+
+        /**
+         * Listens for changes in the public locations collection and regenerates QR codes.
+         */
+        const startLocationsListener = () => {
+            if (!userId || locationsUnsubscribe) return;
+
+            const locationsRef = collection(db, LOCATIONS_COLLECTION_PATH);
+            const q = query(locationsRef, orderBy("createdAt", "asc"));
+            
+            locationsUnsubscribe = onSnapshot(q, (snapshot) => {
+                const container = document.getElementById('qr-codes-container');
+                container.innerHTML = ''; // Clear existing codes
+                
+                if (snapshot.empty) {
+                    container.innerHTML = '<p class="col-span-2 text-center text-gray-500">No locations defined yet. Use the form above to add one.</p>';
+                    return;
+                }
+                
+                snapshot.forEach((doc) => {
+                    const location = doc.data();
+                    const locationId = doc.id;
+                    
+                    const card = document.createElement('div');
+                    card.className = "qr-code-card bg-white p-4 rounded-lg shadow-md space-y-3";
+                    
+                    const qrDiv = document.createElement('div');
+                    qrDiv.id = `qr-${locationId}`;
+
+                    const nameP = document.createElement('p');
+                    nameP.className = "text-sm font-medium text-gray-700 text-center";
+                    nameP.textContent = location.name;
+
+                    card.appendChild(qrDiv);
+                    card.appendChild(nameP);
+                    container.appendChild(card);
+                    
+                    // Generate the QR code containing ONLY the location name
+                    new window.QRCode(qrDiv, { 
+                        text: location.name,
+                        width: 128,
+                        height: 128,
+                        colorDark : "#000000",
+                        colorLight : "#ffffff",
+                        correctLevel : window.QRCode.CorrectLevel.H
+                    });
+                });
+            }, (error) => {
+                console.error("Error listening to locations:", error);
+                document.getElementById('qr-codes-container').innerHTML = '<p class="col-span-2 text-center text-red-500">Error loading locations.</p>';
+            });
+        };
+        
+        const stopLocationsListener = () => {
+            if (locationsUnsubscribe) {
+                locationsUnsubscribe();
+                locationsUnsubscribe = null;
+            }
+        };
+
+        // Ensure initial setup runs when the window loads
+        window.onload = () => {
+             // Auth listener handles calling switchView to start the correct mode
+        };
+
+    </script>
+</body>
+</html>
