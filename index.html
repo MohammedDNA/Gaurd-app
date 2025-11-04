@@ -167,6 +167,10 @@
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'guard-checkin-app';
         const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
         
+        // ** FIX 1: Check for missing Firebase configuration **
+        // If deployed outside the Canvas environment, these globals will be undefined, leading to an empty config.
+        const isConfigMissing = Object.keys(firebaseConfig).length === 0 && typeof __firebase_config === 'undefined';
+
         // Initialize Firebase
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
@@ -292,6 +296,13 @@
         // --- AUTHENTICATION AND INITIALIZATION ---
 
         onAuthStateChanged(auth, async (user) => {
+            // Check 1: If config is missing (deployment issue), show error and stop.
+            if (isConfigMissing) {
+                document.getElementById('guard-id-display').textContent = 'CONFIG ERROR: Cannot Connect';
+                console.error("Firebase Configuration is missing. This app cannot connect to the database outside a configured environment.");
+                return;
+            }
+
             if (user) {
                 userId = user.uid;
                 document.getElementById('guard-id-display').textContent = formatUserId(userId);
@@ -312,6 +323,7 @@
                         switchView('guard');
                     }
                 } catch (error) {
+                    // Check 2: Catch any sign-in failures (e.g., if Firestore rules are blocking anonymous sign-in)
                     console.error("Authentication Error:", error);
                     document.getElementById('guard-id-display').textContent = 'AUTH ERROR';
                 }
@@ -322,6 +334,13 @@
 
         const startScanner = () => {
             if (html5QrCodeScanner) return; 
+            
+            // ** FIX 2: Safety check for library loading before using constructor **
+            if (!window.Html5Qrcode) {
+                console.error("Html5Qrcode library not loaded. Retrying on next cycle.");
+                showFeedback('Scanner Library Error: Please refresh the page.', 'bg-red-100 text-red-800');
+                return;
+            }
 
             const html5QrCode = new window.Html5Qrcode("reader"); 
             
@@ -566,3 +585,4 @@
     </script>
 </body>
 </html>
+
